@@ -54,22 +54,36 @@
       creator: "Evaluate audience pain points, propose a contrarian or high-signal angle, outline a tight script, and note execution constraints for:\n\n"
     };
 
-    function escapeHtml(s) {
-      return s
+
+        function escapeHtml(str) {
+      return String(str)
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
     }
 
-    function formatReply(raw) {
-      const escaped = escapeHtml(raw || "");
-      const lines = escaped.split("\n").map((line) => {
-        if (/^###\s+/.test(line)) return "<h3>" + line.replace(/^###\s+/, "") + "</h3>";
-        if (/^---+$/.test(line.trim())) return "<hr>";
-        return line.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
-      });
-      return lines.join("<br>").replace(/(<\/h3>)<br>/g, "$1").replace(/(<hr>)<br>/g, "$1");
+    function formatReply(rawText) {
+      let text = String(rawText || "").replace(/\r\n?/g, "\n");
+
+      text = text
+        .replace(/^#{1,6}\s*/gm, "")
+        .replace(/^[ \t]*[*-][ \t]+/gm, "• ");
+
+      text = escapeHtml(text);
+
+      text = text
+        .replace(/\*\*([\s\S]+?)\*\*/g, "<strong>$1</strong>")
+        .replace(/(^|[^\w*])\*([^\*\n]+?)\*(?![\w*])/g, "$1<em>$2</em>");
+
+      // Permanent kill-switch: strip any leftover/unmatched asterisks
+      text = text.replace(/\*+/g, "");
+
+      return text
+        .split(/\n{2,}/)
+        .map(block => "<p>" + block.trim().replace(/\n/g, "<br>") + "</p>")
+        .join("");
     }
 
     document.querySelectorAll(".tab").forEach((btn) => {
