@@ -16,7 +16,12 @@
     .tab.active { background: #0f172a; color: #fff; border-color: #0f172a; }
     textarea { width: 100%; min-height: 150px; padding: 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 15px; background: #fff; color: #0f172a; }
     button.run { margin-top: 12px; width: 100%; padding: 12px; border: none; border-radius: 10px; background: #0f172a; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
-    .output-box { margin-top: 20px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; white-space: pre-wrap; min-height: 90px; font-size: 14px; }
+    .output-wrap { margin-top: 20px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; overflow: hidden; }
+    .output-bar { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #f1f5f9; background: #f8fafc; }
+    .mini-btn { border: 1px solid #cbd5e1; background: #fff; color: #0f172a; padding: 4px 10px; border-radius: 6px; font-size: 12px; cursor: pointer; }
+    .output-box { padding: 16px; line-height: 1.65; min-height: 90px; font-size: 14px; }
+    .output-box h3 { margin: 14px 0 6px; font-size: 16px; }
+    .output-box hr { border: 0; border-top: 1px solid #e2e8f0; margin: 12px 0; }
     footer { margin-top: 24px; font-size: 12px; color: #64748b; }
   </style>
 </head>
@@ -31,17 +36,42 @@
     </div>
     <textarea id="inputText" placeholder="Paste your notes, email topic, or content idea here..."></textarea>
     <button class="run" id="generateBtn">Generate</button>
-    <div class="output-box" id="outputBox">Your output will appear here.</div>
+    <div class="output-wrap">
+      <div class="output-bar">
+        <button class="mini-btn" id="copyBtn" type="button">Copy</button>
+      </div>
+      <div class="output-box" id="outputBox">Your output will appear here.</div>
+    </div>
     <footer>Prompts are sent through a proxy worker to Gemini for processing.</footer>
   </div>
   <script>
     const WORKER_URL = "https://blue-base-0cf2.jfnyx7.workers.dev";
     let currentMode = "student";
+    let lastRawReply = "";
     const prompts = {
       student: "Summarize the following notes clearly:\n\n",
       office: "Write a clear, polite work email or report:\n\n",
       creator: "Generate content ideas and a short script:\n\n"
     };
+
+    function escapeHtml(s) {
+      return s
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function formatReply(raw) {
+      const escaped = escapeHtml(raw || "");
+      const lines = escaped.split("\n").map((line) => {
+        if (/^###\s+/.test(line)) return "<h3>" + line.replace(/^###\s+/, "") + "</h3>";
+        if (/^---+$/.test(line.trim())) return "<hr>";
+        return line.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+      });
+      return lines.join("<br>").replace(/(<\/h3>)<br>/g, "$1").replace(/(<hr>)<br>/g, "$1");
+    }
+
     document.querySelectorAll(".tab").forEach((btn) => {
       btn.addEventListener("click", () => {
         document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
@@ -49,6 +79,17 @@
         currentMode = btn.dataset.mode;
       });
     });
+
+    document.getElementById("copyBtn").addEventListener("click", async () => {
+      if (!lastRawReply) return;
+      try {
+        await navigator.clipboard.writeText(lastRawReply);
+        const btn = document.getElementById("copyBtn");
+        btn.textContent = "Copied";
+        setTimeout(() => (btn.textContent = "Copy"), 1500);
+      } catch (_) {}
+    });
+
     document.getElementById("generateBtn").addEventListener("click", async () => {
       const text = document.getElementById("inputText").value.trim();
       const out = document.getElementById("outputBox");
@@ -62,8 +103,15 @@
           body: JSON.stringify({ prompt: prompts[currentMode] + text })
         });
         const data = await res.json();
-        out.textContent = res.ok ? (data.reply || "No response received.") : (data.error || "Error " + res.status);
+        if (!res.ok) {
+          lastRawReply = "";
+          out.textContent = data.error || "Error " + res.status;
+        } else {
+          lastRawReply = data.reply || "No response received.";
+          out.innerHTML = formatReply(lastRawReply);
+        }
       } catch (err) {
+        lastRawReply = "";
         out.textContent = "Connection error: " + err.message;
       } finally {
         btn.disabled = false; btn.textContent = "Generate";
