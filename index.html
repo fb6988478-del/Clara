@@ -78,6 +78,22 @@
         .replace(/(^|[^\w*])\*([^\*\n]+?)\*(?![\w*])/g, "$1<em>$2</em>");
 
       // Permanent kill-switch: strip any leftover/unmatched asterisks
+      // Normalize common LaTeX math symbols & delimiters to readable text
+      text = text
+        .replace(/\$\$([\s\S]+?)\$\$/g, "$1")
+        .replace(/\$([^$\n]+?)\$/g, "$1")
+        .replace(/\\Rightarrow/g, "⇒")
+        .replace(/\\rightarrow/g, "→")
+        .replace(/\\times/g, "×")
+        .replace(/\\neq/g, "≠")
+        .replace(/\\le/g, "≤")
+        .replace(/\\ge/g, "≥")
+        .replace(/([A-Za-z])_\{?([0-9A-Za-z]+)\}?/g, "$1$2")
+        .replace(/\\([a-zA-Z]+)/g, "$1");
+
+      // Avoid double bullet + number like "• ১."
+      text = text.replace(/^•\s+(?=\d+[.)]|[১২৩৪৫৬৭৮৯০]+\.)/gm, "");
+
       text = text.replace(/\*+/g, "");
 
       return text
